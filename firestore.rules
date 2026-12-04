@@ -14,6 +14,7 @@ rules_version = '2';
 //   users/{uid}/friends/{friendUid}  الأصدقاء: يقراها أي مسجّل (عشان أصدقاء الصديق والمشتركين)، يكتبها صاحب القائمة أو الصديق وقت القبول/الحذف
 //   usernames/{username}             حجز اليوزرنيم: { uid, em?, at } — يقراه الكل (للدخول باليوزرنيم)، يحجزه صاحب الحساب بس
 //   presence/{uid}                   الحالة (متصل / بجلسة / يلعب): يقراها الكل، يكتبها صاحبها
+//   online/{id}                      عدّاد المتصلين (js/online.js): { at, r } لكل جهاز برقم عشوائي، يقراها الكل ويكتبها أي جهاز
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -229,6 +230,19 @@ service cloud.firestore {
         && optStr(request.resource.data, 'g', 12)
         && isNum(request.resource.data.at, 0, 9999999999999);
       allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // ---------------- عدّاد المتصلين (js/online.js عن طريق REST بدون تسجيل) ----------------
+    // رقم عشوائي لكل جهاز + الوقت + نوع الجهاز بس. القراءة للكل عشان يتعدّ المتصلين.
+    match /online/{id} {
+      allow get, list: if true;
+      allow create, update: if id.matches('^[a-z0-9]{16}$')
+        && request.resource.data.keys().hasOnly(['at','r'])
+        && request.resource.data.r in ['s','p']
+        && request.resource.data.at is timestamp
+        && request.resource.data.at > request.time - duration.value(5, 'm')
+        && request.resource.data.at < request.time + duration.value(5, 'm');
+      allow delete: if false;
     }
 
     // أي شي ثاني: مقفل
